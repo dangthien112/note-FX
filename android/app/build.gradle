@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.notefx.note_fx"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
