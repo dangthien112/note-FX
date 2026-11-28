@@ -1,9 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/export_service.dart';
+import '../../services/sync_prefs.dart';
 import '../../state/app_state.dart';
+import '../widgets/qr_scan_dialog.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen({super.key});
@@ -20,11 +24,21 @@ class _SyncScreenState extends State<SyncScreen> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    SyncPrefs.getUrl().then((url) {
+      if (url != null && mounted) _urlCtrl.text = url;
+    });
+  }
+
+  @override
   void dispose() {
     _server.dispose();
     _urlCtrl.dispose();
     super.dispose();
   }
+
+  bool get _mounted => mounted;
 
   Future<void> _toggleServer() async {
     if (!_mounted) return;
@@ -39,8 +53,7 @@ class _SyncScreenState extends State<SyncScreen> {
       if (!_mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Server sync đang chạy: $url — mở app trên phone, vào tab Thống kê → Đồng bộ, nhập địa chỉ này.'),
+          content: Text('Server sync đang chạy: $url'),
         ),
       );
     } catch (e) {
@@ -51,28 +64,63 @@ class _SyncScreenState extends State<SyncScreen> {
     }
   }
 
-  bool get _mounted => mounted;
+  Future<void> _copyServerUrl() async {
+    if (_serverUrl == null) return;
+    await Clipboard.setData(ClipboardData(text: _serverUrl!));
+    if (!_mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã copy địa chỉ PC')),
+    );
+  }
+
+  Future<void> _scanQr() async {
+    setState(() => _busy = true);
+    try {
+      final result = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => const QrScanDialog()),
+      );
+      if (result == null) return;
+      final url = result.trim();
+      await SyncPrefs.saveUrl(url);
+      _urlCtrl.text = url;
+      if (!_mounted) return;
+      await _syncNow();
+    } catch (e) {
+      if (!_mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi quét QR: $e')),
+      );
+    } finally {
+      if (_mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _syncNow() async {
     final url = _urlCtrl.text.trim();
     if (url.isEmpty) {
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Nhập địa chỉ PC')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nhập hoặc quét địa chỉ PC')),
+      );
       return;
     }
+    // Lưu lại URL mỗi khi sync
+    await SyncPrefs.saveUrl(url);
+
     setState(() => _busy = true);
     try {
       await _client.sync(url);
       await context.read<AppState>().reloadAll();
       if (!_mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('✅ Đã đồng bộ với $url')),
+        SnackBar(content: Text('✅ Đã đồng bộ thành công với $url')),
       );
     } catch (e) {
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Lỗi đồng bộ: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi đồng bộ: $e')),
+      );
     } finally {
       if (_mounted) setState(() => _busy = false);
     }
@@ -84,12 +132,14 @@ class _SyncScreenState extends State<SyncScreen> {
       final svc = ExportService();
       final path = await svc.exportTradesToExcel();
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Đã xuất Excel: $path')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã xuất Excel: $path')),
+      );
     } catch (e) {
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Lỗi xuất Excel: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi xuất Excel: $e')),
+      );
     } finally {
       if (_mounted) setState(() => _busy = false);
     }
@@ -101,7 +151,6 @@ class _SyncScreenState extends State<SyncScreen> {
       final json = await svc.exportAllJson();
       if (!_mounted) return;
       if (Platform.isAndroid || Platform.isIOS) {
-        // Mobile: dùng file picker để lưu file
         final saved = await FilePicker.platform.saveFile(
           dialogTitle: 'Lưu backup JSON',
           fileName: 'note-fx-backup.json',
@@ -109,22 +158,22 @@ class _SyncScreenState extends State<SyncScreen> {
         if (saved != null) {
           await File(saved).writeAsString(json);
           if (!_mounted) return;
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Đã lưu: $saved')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Đã lưu: $saved')),
+          );
         }
       } else {
-        // Desktop: hỏi đường dẫn (cài file_picker cho desktop sau)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-                'JSON backup: hãy dùng "Đồng bộ từ PC" hoặc export trên điện thoại.'),
+            content: Text('JSON backup: hãy dùng trên điện thoại hoặc LAN sync.'),
           ),
         );
       }
     } catch (e) {
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Lỗi export: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi export: $e')),
+      );
     }
   }
 
@@ -137,8 +186,9 @@ class _SyncScreenState extends State<SyncScreen> {
       return;
     }
     try {
-      final result = await FilePicker.platform
-          .pickFiles(dialogTitle: 'Chọn file backup JSON');
+      final result = await FilePicker.platform.pickFiles(
+        dialogTitle: 'Chọn file backup JSON',
+      );
       final file = result?.files.single;
       if (file == null) return;
       final path = file.path;
@@ -147,174 +197,213 @@ class _SyncScreenState extends State<SyncScreen> {
       final count = await ExportService().importAllJson(content);
       await context.read<AppState>().reloadAll();
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Đã nhập $count bản ghi.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã nhập $count bản ghi.')),
+      );
     } catch (e) {
       if (!_mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Lỗi import: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi import: $e')),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final isMobile = Platform.isAndroid || Platform.isIOS;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Đồng bộ & Xuất Excel')),
       body: Padding(
-      padding: const EdgeInsets.all(16),
-      child: ListView(
-        children: [
-          // ===== PHẦN PC: CHẠY SERVER =====
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.laptop,
-                          color: _server.isRunning ? Colors.green : Colors.grey),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Server đồng bộ (mở trên PC, phone kết nối tới)',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+        padding: const EdgeInsets.all(16),
+        child: ListView(
+          children: [
+            // ===== PHẦN 1: PC SERVER & QR =====
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.laptop,
+                          color: _server.isRunning ? Colors.green : Colors.grey,
                         ),
-                      ),
-                      Switch(
-                        value: _server.isRunning,
-                        onChanged: (_) => _toggleServer(),
-                      ),
-                    ],
-                  ),
-                  if (_serverUrl != null) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      color: Colors.green.shade50,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _serverUrl!,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                color: Colors.green,
-                              ),
-                            ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'PC là máy chủ (Nguồn dữ liệu chính)',
+                            style: TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.copy, size: 18),
-                            onPressed: () {
-                              // Copy địa chỉ
-                              if (!mounted) return;
-                            },
-                          ),
-                        ],
-                      ),
+                        ),
+                        Switch(
+                          value: _server.isRunning,
+                          onChanged: (_) => _toggleServer(),
+                        ),
+                      ],
                     ),
-                  ],
-                  if (_server.isRunning)
+                    const SizedBox(height: 6),
                     const Text(
-                      'Phone: mở tab "Đồng bộ" → nhập địa chỉ trên → bấm Đồng bộ.',
+                      'Bật server trên PC để điện thoại quét mã QR hoặc nhập địa chỉ kết nối.',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // ===== PHẦN PHONE: KẾT NỐI VÀO PC =====
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Đồng bộ với PC',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Nhập địa chỉ PC (hiển thị khi PC bật server):',
-                    style: TextStyle(
-                        fontSize: 12, color: Colors.grey.shade700),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _urlCtrl,
-                          decoration: const InputDecoration(
-                            hintText: 'http://192.168.1.15:8790',
-                            border: OutlineInputBorder(),
+                    if (_serverUrl != null) ...[
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: QrImageView(
+                            data: _serverUrl!,
+                            version: QrVersions.auto,
+                            size: 200.0,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        onPressed:
-                            _busy ? null : _syncNow,
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        color: Colors.green.shade50,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _serverUrl!,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  color: Colors.green,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.copy, size: 18),
+                              onPressed: _copyServerUrl,
+                              tooltip: 'Copy địa chỉ',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // ===== PHẦN 2: PHONE KẾT NỐI VÀO PC =====
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Kết nối đến PC',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Quét mã QR trên PC hoặc nhập thủ công địa chỉ:',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _urlCtrl,
+                            decoration: const InputDecoration(
+                              hintText: 'http://192.168.1.x:8790',
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 12),
+                            ),
+                          ),
+                        ),
+                        if (isMobile) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _scanQr,
+                            icon: const Icon(Icons.qr_code_scanner, size: 18),
+                            label: const Text('Quét QR'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.teal,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _busy ? null : _syncNow,
                         icon: _busy
                             ? const SizedBox(
                                 width: 14,
                                 height: 14,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2))
+                                    strokeWidth: 2, color: Colors.white),
+                              )
                             : const Icon(Icons.sync),
-                        label: Text(state.syncing ? 'Đang sync...' : 'Đồng bộ'),
+                        label: Text(state.syncing
+                            ? 'Đang đồng bộ...'
+                            : 'Đồng bộ ngay (Kéo từ PC + Gửi lên PC)'),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          // ===== EXPORT =====
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Xuất / Nhập dữ liệu',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _exportExcel,
-                        icon: const Icon(Icons.grid_on),
-                        label: const Text('Xuất Excel (.xlsx)'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _exportJson,
-                        icon: const Icon(Icons.backup),
-                        label: const Text('Xuất JSON'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _importJson,
-                        icon: const Icon(Icons.upload_file),
-                        label: const Text('Nhập JSON'),
-                      ),
-                    ],
-                  ),
-                ],
+            // ===== PHẦN 3: XUẤT / NHẬP DỮ LIỆU =====
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Xuất / Nhập dữ liệu dự phòng',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _exportExcel,
+                          icon: const Icon(Icons.grid_on),
+                          label: const Text('Xuất Excel (.xlsx)'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _exportJson,
+                          icon: const Icon(Icons.backup),
+                          label: const Text('Xuất JSON'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _importJson,
+                          icon: const Icon(Icons.upload_file),
+                          label: const Text('Nhập JSON'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

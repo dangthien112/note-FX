@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/storage_service.dart';
+import '../services/export_service.dart' show SyncClient;
+import '../services/sync_prefs.dart';
 import 'dart:io' show Platform;
 
 /// State toàn cục: cache các entity + expose methods CRUD.
@@ -86,6 +88,22 @@ class AppState extends ChangeNotifier {
     _trades = await _storage.loadTrades();
     _trades.sort((a, b) => b.entryTime.compareTo(a.entryTime));
     notifyListeners();
+
+    // ngầm pull từ PC nếu đã cấu hình (không chặn UI)
+    _tryAutoPull();
+  }
+
+  /// Tự động kéo dữ liệu PC về khi mở app (nếu đã từng lưu URL).
+  Future<void> _tryAutoPull() async {
+    try {
+      final url = await SyncPrefs.getUrl();
+      if (url != null && url.isNotEmpty) {
+        await SyncClient().pull(url);
+        await reloadAll();
+      }
+    } catch (_) {
+      // offline / PC chưa bật server → bỏ qua
+    }
   }
 
   // ---------- SETTINGS ----------
