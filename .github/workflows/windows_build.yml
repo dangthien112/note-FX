@@ -24,7 +24,7 @@ jobs:
         run: flutter build windows --release
 
       - name: Rename runner exe
-        run: Rename-Item -Path "build\windows\x64\runner\Release\exe\exe.exe" -NewName "NoteFX.exe" -Force
+        run: Rename-Item -Path "build\windows\x64\runner\Release\note_fx.exe" -NewName "NoteFX.exe" -Force
 
       - name: Package release
         run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "NoteFX-windows-release.zip"
