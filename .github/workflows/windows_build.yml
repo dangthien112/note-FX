@@ -34,20 +34,37 @@ jobs:
 
       - name: Patch Flutter tools for VS major version 18
         run: |
-          $vsFilePath = "$env:FLUTTER_ROOT\packages\flutter_tools\lib\src\windows\visual_studio.dart"
+          $flutterExe = (Get-Command flutter -ErrorAction SilentlyContinue).Source
+          if (-not $flutterExe) {
+            Write-Host "ERROR: flutter not found in PATH"
+            exit 1
+          }
+          # flutterExe is typically C:\hostedtoolcache\windows\flutter\stable-3.24.3-x64\flutter\bin\flutter.bat
+          $binDir = Split-Path $flutterExe -Parent
+          $flutterRoot = Split-Path $binDir -Parent
+          $vsFilePath = Join-Path $flutterRoot "packages\flutter_tools\lib\src\windows\visual_studio.dart"
+          Write-Host "Target file: $vsFilePath"
           if (Test-Path $vsFilePath) {
             $content = Get-Content $vsFilePath -Raw
-            $oldPattern = "17 => 'Visual Studio 17 2022',"
-            $newPattern = "18 => 'Visual Studio 17 2022',`n      17 => 'Visual Studio 17 2022',"
             if ($content -match "18 =>") {
               Write-Host "Already patched."
             } else {
-              $content = $content -replace [System.Text.RegularExpressions.Regex]::Escape($oldPattern), $newPattern
+              # Add case 18 mapping to Visual Studio 17 2022
+              $oldPattern = "17 => 'Visual Studio 17 2022',"
+              $newPattern = "18 => 'Visual Studio 17 2022',`r`n      17 => 'Visual Studio 17 2022',"
+              $content = $content.Replace($oldPattern, $newPattern)
               Set-Content $vsFilePath -Value $content -NoNewline
               Write-Host "Successfully patched visual_studio.dart for VS 18."
             }
+            # Remove stamp to force flutter_tools rebuild
+            $stampPath = Join-Path $flutterRoot "bin\cache\flutter_tools.stamp"
+            if (Test-Path $stampPath) {
+              Remove-Item $stampPath -Force
+              Write-Host "Removed flutter_tools.stamp to force rebuild."
+            }
           } else {
-            Write-Host "WARNING: visual_studio.dart not found at $vsFilePath"
+            Write-Host "ERROR: visual_studio.dart not found at $vsFilePath"
+            exit 1
           }
 
       - name: Build Windows release
