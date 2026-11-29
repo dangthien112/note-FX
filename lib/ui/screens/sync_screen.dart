@@ -48,6 +48,12 @@ class _SyncScreenState extends State<SyncScreen> {
       return;
     }
     try {
+      // Khi phone push dữ liệu lên, PC tự reload để hiển thị ngay.
+      _server.onPushReceived = () {
+        if (_mounted) {
+          context.read<AppState>().reloadAll();
+        }
+      };
       final url = await _server.start();
       setState(() => _serverUrl = url);
       if (!_mounted) return;

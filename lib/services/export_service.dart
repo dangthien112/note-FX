@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:excel/excel.dart' as ex;
 import 'package:path_provider/path_provider.dart';
 import '../models/models.dart';
@@ -144,6 +145,9 @@ class SyncServer {
   HttpServer? _server;
   int _port = 0;
 
+  /// Callback mỗi khi nhận push từ máy khác → UI reload dữ liệu mới từ disk.
+  VoidCallback? onPushReceived;
+
   bool get isRunning => _server != null;
 
   /// Bật HTTP server (listen IPv4 LAN, port 8790-8798).
@@ -190,6 +194,8 @@ class SyncServer {
       } else if (path == '/push') {
         final body = await req.cast<List<int>>().transform(const Utf8Decoder()).join();
         final merged = await svc.importAllJson(body);
+        // Dữ liệu mới đã ghi vào disk → thông báo cho UI (AppState.reloadAll)
+        onPushReceived?.call();
         req.response
           ..headers.contentType = ContentType.json
           ..write('"$merged"')
@@ -253,7 +259,7 @@ class SyncClient {
           .getUrl(Uri.parse(serverUrl.replaceAll(RegExp(r'/$'), '') + '/pull'))
           .timeout(const Duration(seconds: 20));
       final resp = await req.close();
-      final body = await resp.cast<List<int>>().transform(const Utf8Decoder()).join();
+      final body = await utf8.decoder.bind(resp).join();
       if (resp.statusCode != 200) {
         throw Exception('Server lỗi HTTP ${resp.statusCode}');
       }
@@ -275,7 +281,7 @@ class SyncClient {
       req.headers.contentType = ContentType.json;
       req.write(all);
       final resp = await req.close();
-      final body = await resp.cast<List<int>>().transform(const Utf8Decoder()).join();
+      final body = await utf8.decoder.bind(resp).join();
       if (resp.statusCode != 200) {
         throw Exception('Server lỗi HTTP ${resp.statusCode}');
       }
@@ -285,9 +291,10 @@ class SyncClient {
     }
   }
 
-  /// Sync 2 chiều: pull rồi push.
+  /// Sync 2 chiều: PUSH trước (dữ liệu phone -> PC) rồi PULL (PC -> phone).
+  /// Nhờ vậy khi quét QR, lệnh trên phone chắc chắn nạp lên PC trước.
   Future<void> sync(String serverUrl) async {
-    await pull(serverUrl);
     await push(serverUrl);
+    await pull(serverUrl);
   }
 }
