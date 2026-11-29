@@ -34,12 +34,9 @@ jobs:
 
       - name: Build Windows release
         run: |
-          if (-not (Test-Path "C:\Program Files\CMake\cmake.exe" -PathType Leaf) -and -not (Test-Path "C:\Program Files (x86)\CMake\cmake.exe" -PathType Leaf) -and -not (Get-Command cmake -ErrorAction SilentlyContinue)) {
-            Write-Host "ERROR: cmake not found on this runner."
-            exit 1
-          }
-          Write-Host "cmake: $(Get-Command cmake -ErrorAction SilentlyContinue).Source"
-          Write-Host "ninja: $(Get-Command ninja -ErrorAction SilentlyContinue).Source"
+          # Force CMake to use Visual Studio 2022 (VS 17) — the runner only has VS 2022,
+          # but CMake was defaulting to VS 16 2019 which is not installed.
+          $env:CMAKE_GENERATOR = "Visual Studio 17 2022"
           flutter build windows --release
 
       - name: Show build output
