@@ -265,42 +265,45 @@ class StorageService {
       count++;
     }
 
-    // 2) Checklists: merge theo updatedAt
+    // 2) Checklists: merge theo updatedAt; record mới (không có local) luôn được lưu
     if (map['checklists'] is List) {
+      final locals = await loadChecklists();
+      final byId = {for (final c in locals) c.id: c};
       for (final c in map['checklists'] as List<dynamic>) {
         final remote = Checklist.fromJson(c as Map<String, dynamic>);
-        final locals = await loadChecklists();
-        final local = locals.firstWhere((x) => x.id == remote.id, orElse: () => remote);
-        if (remote.updatedAt.isAfter(local.updatedAt)) {
+        final local = byId[remote.id];
+        if (local == null || remote.updatedAt.isAfter(local.updatedAt)) {
           await saveChecklist(remote);
+          count++;
         }
-        count++;
       }
     }
 
-    // 3) Setups: merge theo updatedAt
+    // 3) Setups: merge theo updatedAt; record mới (không có local) luôn được lưu
     if (map['setups'] is List) {
+      final locals = await loadSetups();
+      final byId = {for (final s in locals) s.id: s};
       for (final s in map['setups'] as List<dynamic>) {
         final remote = Setup.fromJson(s as Map<String, dynamic>);
-        final locals = await loadSetups();
-        final local = locals.firstWhere((x) => x.id == remote.id, orElse: () => remote);
-        if (remote.updatedAt.isAfter(local.updatedAt)) {
+        final local = byId[remote.id];
+        if (local == null || remote.updatedAt.isAfter(local.updatedAt)) {
           await saveSetup(remote);
+          count++;
         }
-        count++;
       }
     }
 
-    // 4) Trades: merge theo updatedAt
+    // 4) Trades: merge theo updatedAt; record mới (không có local) luôn được lưu
     if (map['trades'] is List) {
+      final locals = await loadTrades();
+      final byId = {for (final t in locals) t.id: t};
       for (final t in map['trades'] as List<dynamic>) {
         final remote = Trade.fromJson(t as Map<String, dynamic>);
-        final locals = await loadTrades();
-        final local = locals.firstWhere((x) => x.id == remote.id, orElse: () => remote);
-        if (remote.updatedAt.isAfter(local.updatedAt)) {
+        final local = byId[remote.id];
+        if (local == null || remote.updatedAt.isAfter(local.updatedAt)) {
           await saveTrade(remote);
+          count++;
         }
-        count++;
       }
     }
     return count;
