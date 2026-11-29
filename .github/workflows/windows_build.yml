@@ -20,23 +20,41 @@ jobs:
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
 
+      - name: Setup C++ toolchain environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Flutter doctor
-        run: flutter doctor
+        continue-on-error: true
+        run: flutter doctor -v
 
       - name: Install dependencies
         run: flutter pub get
 
       - name: Build Windows release
-        run: flutter build windows --release
-
-      - name: Rename runner exe if exists
         run: |
-          if (Test-Path "build\windows\x64\runner\Release\note_fx.exe") {
-            Rename-Item -Path "build\windows\x64\runner\Release\note_fx.exe" -NewName "NoteFX.exe"
+          if (-not (Test-Path "C:\Program Files\CMake\cmake.exe" -PathType Leaf) -and -not (Test-Path "C:\Program Files (x86)\CMake\cmake.exe" -PathType Leaf) -and -not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+            Write-Host "ERROR: cmake not found on this runner."
+            exit 1
+          }
+          Write-Host "cmake: $(Get-Command cmake -ErrorAction SilentlyContinue).Source"
+          Write-Host "ninja: $(Get-Command ninja -ErrorAction SilentlyContinue).Source"
+          flutter build windows --release
+
+      - name: Show build output
+        run: |
+          Get-ChildItem -Recurse "build\windows\x64\runner\Release" -ErrorAction SilentlyContinue | Select-Object FullName, Length
+          if (-not (Test-Path "build\windows\x64\runner\Release\note_fx.exe")) {
+            Write-Host "ERROR: note_fx.exe was not produced by the build."
+            exit 1
           }
 
+      - name: Rename runner exe
+        run: Rename-Item -Path "build\windows\x64\runner\Release\note_fx.exe" -NewName "NoteFX.exe"
+
       - name: Package release
-        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "NoteFX-windows-release.zip" -Force
+        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "NoteFX-windows-release.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
