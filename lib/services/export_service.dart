@@ -166,10 +166,13 @@ class SyncServer {
     }
     _server = srv;
 
-    // Serve request
-    await for (final req in _server!) {
+    // Xử lý request nền (không await) để start() trả URL ngay.
+    _server!.listen((req) {
+      // Mỗi request được xử lý song song; lỗi riêng không làm sập server.
       _handleRequest(req);
-    }
+    }, onError: (Object _) {
+      // Bỏ qua lỗi stream (VD: connection reset) — server vẫn chạy.
+    });
 
     return _describe(_port);
   }
