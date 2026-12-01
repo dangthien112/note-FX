@@ -37,46 +37,39 @@ jobs:
       - name: Install iOS dependencies
         run: |
           cd ios
-          pod install --repo-update
+          pod install
           
-      - name: Build iOS IPA (unzipped .app)
+      - name: Build iOS App (Release, No Codesign)
         run: |
-          flutter build ios --release --no-codesign --dart-define=FLUTTER_WEB_AUTO_RELOAD=0
+          flutter build ios --release --no-codesign --verbose
           
-      - name: Find built app
+      - name: Locate and Package App
         run: |
-          echo "Checking build outputs..."
-          ls -la build/ios/iphoneos/ 2>/dev/null || echo "Build directory not found"
-          find build/ios -name "*.app" -type d 2>/dev/null | head -5
+          echo "=== Searching for built .app bundles ==="
+          find build/ios -name "*.app" -type d
           
-      - name: Create IPA package
-        run: |
-          mkdir -p /tmp/ios_output
-          
-          APP_PATH=$(find build/ios/iphoneos -name "*.app" -type d | head -1)
+          # Find the app bundle
+          APP_PATH=$(find build/ios -name "Runner.app" -type d | head -1)
           
           if [ -z "$APP_PATH" ]; then
-            echo "ERROR: Could not find .app directory in build output"
+            echo "ERROR: Runner.app not found!"
             exit 1
           fi
           
-          cd $(dirname "$APP_PATH")
-          APP_NAME=$(basename "$APP_PATH" .app)
+          echo "Found app at: $APP_PATH"
           
-          rm -rf Payload
-          mkdir -p Payload
-          cp -r "$APP_PATH" Payload/
+          mkdir -p /tmp/ios_output/Payload
+          cp -r "$APP_PATH" /tmp/ios_output/Payload/
           
-          zip -r -y -9 "$APP_NAME.ipa" Payload
+          cd /tmp/ios_output
+          zip -r -y -9 "NoteFX-unsigned.ipa" Payload
           
-          cp "$APP_NAME.ipa" /tmp/ios_output/
-          
-          echo "IPA created at: /tmp/ios_output/$APP_NAME.ipa"
+          echo "Successfully created unsigned IPA: /tmp/ios_output/NoteFX-unsigned.ipa"
           ls -la /tmp/ios_output/
           
       - name: Upload iOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: notefx-ios-unsigned
-          path: /tmp/ios_output/*.ipa
+          path: /tmp/ios_output/NoteFX-unsigned.ipa
           if-no-files-found: error
