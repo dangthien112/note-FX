@@ -1,5 +1,5 @@
-name: note_fx
-description: Trading journal and checklist app with customizable entry conditions
+name: notefx
+description: A forex trading journal and checklist app with LAN sync via QR code
 publish_to: 'none'
 version: 1.0.0+1
 

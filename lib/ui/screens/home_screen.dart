@@ -24,7 +24,7 @@ class HomeScreen extends StatelessWidget {
           actions: [
             IconButton(
               icon: const Icon(Icons.sync),
-              tooltip: 'Đồng bộ & Xuất Excel',
+              tooltip: 'Sync & Export',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SyncScreen()),
@@ -32,17 +32,19 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
           bottom: TabBar(
+            padding: EdgeInsets.zero,
+            labelPadding: EdgeInsets.zero,
             tabs: [
               const Tab(
-                icon: Icon(Icons.checklist),
-                text: 'Checklist & Vào lệnh',
+                icon: Icon(Icons.checklist, size: 20),
+                text: 'Checklist',
               ),
               Tab(
-                icon: const Icon(Icons.list_alt),
-                child: openCount > 0 ? Text('Danh sách lệnh ($openCount)') : const Text('Danh sách lệnh'),
+                icon: const Icon(Icons.list_alt, size: 20),
+                child: openCount > 0 ? Text('Lệnh ($openCount)', style: const TextStyle(fontSize: 11)) : const Text('Lệnh'),
               ),
               const Tab(
-                icon: Icon(Icons.bar_chart),
+                icon: Icon(Icons.bar_chart, size: 20),
                 text: 'Thống kê',
               ),
             ],

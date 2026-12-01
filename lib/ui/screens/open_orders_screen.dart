@@ -121,204 +121,88 @@ class _CompactTradeCard extends StatelessWidget {
     final t = trade;
     final isLong = t.direction == 'LONG';
     final dirColor = isLong ? Colors.green : Colors.red;
-
     final isClosed = t.status == TradeStatus.closed;
     final isFilled = t.status == TradeStatus.filled;
 
     final resultColor = isClosed
-        ? (t.winLoss == WinLoss.WIN
-            ? Colors.green
-            : t.winLoss == WinLoss.LOSS ? Colors.red : Colors.grey)
+        ? (t.winLoss == WinLoss.WIN ? Colors.green : t.winLoss == WinLoss.LOSS ? Colors.red : Colors.grey)
         : null;
     final resultText = isClosed
-        ? (t.winLoss == WinLoss.WIN
-            ? 'WIN +\$${t.pnl.abs().toStringAsFixed(0)}'
-            : t.winLoss == WinLoss.LOSS
-                ? 'LOSS -\$${t.pnl.abs().toStringAsFixed(0)}'
-                : 'BE')
+        ? (t.winLoss == WinLoss.WIN ? 'WIN +\$${t.pnl.abs().toStringAsFixed(0)}' : t.winLoss == WinLoss.LOSS ? 'LOSS -\$${t.pnl.abs().toStringAsFixed(0)}' : 'BE')
         : null;
 
-    // DÒNG 1: cặp + BUY/SELL + plan + lot (trái) | giá V/SL/TP (phải)
-    final row1 = Row(
-      children: [
-        Icon(isLong ? Icons.arrow_upward : Icons.arrow_downward,
-            color: dirColor, size: 16),
-        const SizedBox(width: 5),
-        Text(t.pair,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        const SizedBox(width: 5),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(
-            color: dirColor.withOpacity(0.12),
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: Text(isLong ? 'BUY' : 'SELL',
-              style: TextStyle(
-                  fontSize: 10,
-                  color: dirColor,
-                  fontWeight: FontWeight.bold)),
-        ),
-        if (t.plan.isNotEmpty) ...[
-          const SizedBox(width: 6),
-          Text(t.plan,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-        ],
-        const SizedBox(width: 6),
-        Text('${t.lotSize} lot',
-            style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        const Spacer(),
-        Text('V: ${t.entryPrice}', style: const TextStyle(fontSize: 12)),
-        if (t.stopLoss != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Text('SL: ${t.stopLoss}',
-                style: const TextStyle(fontSize: 12, color: Colors.redAccent)),
-          ),
-        if (t.takeProfit != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Text('TP: ${t.takeProfit}',
-                style: const TextStyle(fontSize: 12, color: Colors.green)),
-          ),
-      ],
-    );
-
-    // DÒNG 2: trạng thái/thời gian + kết quả (trái) | nút (phải, cùng hàng)
-    final Widget statusInfo;
-    if (!isClosed && !isFilled) {
-      statusInfo = Row(
-        children: [
-          const Icon(Icons.schedule, size: 13, color: Colors.grey),
-          const SizedBox(width: 3),
-          Text('Chờ khớp',
-              style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        ],
-      );
-    } else {
-      statusInfo = Row(
-        children: [
-          const Icon(Icons.access_time, size: 13, color: Colors.grey),
-          const SizedBox(width: 3),
-          Text('Khớp: ${_dateStr(t.filledTime ?? t.entryTime)}',
-              style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          if (isClosed) ...[
-            const SizedBox(width: 10),
-            const Icon(Icons.flag, size: 13, color: Colors.grey),
-            const SizedBox(width: 3),
-            Text('Đóng: ${_dateStr(t.exitTime)}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          ],
-          if (resultText != null) ...[
-            const SizedBox(width: 10),
-            Text(resultText,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: resultColor)),
-          ],
-        ],
-      );
-    }
-
-    // Nút hành động nhỏ, đặt cạnh bên phải (cùng hàng với thông tin)
-    final Widget actions;
-    if (!isClosed && !isFilled) {
-      actions = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _MiniBtn(
-            label: 'Khớp',
-            icon: Icons.check,
-            color: Colors.green,
-            onTapped: () {
-              t.checklistPassed = true;
-              t.status = TradeStatus.filled;
-              t.filledTime = DateTime.now();
-              t.updatedAt = DateTime.now();
-              context.read<AppState>().updateTrade(t);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Lệnh ${t.pair} đã khớp')),
-                );
-              }
-            },
-          ),
-          const SizedBox(width: 4),
-          _MiniBtn(
-            label: 'Không khớp',
-            icon: Icons.close,
-            color: Colors.red,
-            onTapped: () {
-              context.read<AppState>().deleteTrade(t.id);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Đã xóa lệnh ${t.pair} (không khớp)')),
-                );
-              }
-            },
-          ),
-        ],
-      );
-    } else if (isFilled) {
-      actions = _MiniBtn(
-        label: 'Đóng',
-        icon: Icons.flag,
-        color: Colors.blue,
-        onTapped: () => _showCloseDialog(context, t),
-      );
-    } else {
-      actions = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _MiniBtn(
-            label: 'Sửa',
-            icon: Icons.edit,
-            color: Colors.orange,
-            onTapped: () => _showEditTradeDialog(context, t),
-          ),
-          const SizedBox(width: 4),
-          _MiniBtn(
-            label: 'Xóa',
-            icon: Icons.delete_outline,
-            color: Colors.red,
-            onTapped: () => _delete(context, t),
-          ),
-        ],
-      );
-    }
-
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 3),
+      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colors.grey.shade200, width: 0.5)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            row1,
-            const SizedBox(height: 6),
             Row(
               children: [
-                Expanded(child: statusInfo),
-                actions,
+                Icon(isLong ? Icons.arrow_upward : Icons.arrow_downward, color: dirColor, size: 14),
+                const SizedBox(width: 4),
+                Text(t.pair, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(color: dirColor.withOpacity(0.12), borderRadius: BorderRadius.circular(2)),
+                  child: Text(isLong ? 'BUY' : 'SELL', style: TextStyle(fontSize: 9, color: dirColor, fontWeight: FontWeight.bold)),
+                ),
+                if (t.plan.isNotEmpty) ...[
+                  const Spacer(),
+                  Flexible(child: Text(t.plan, style: const TextStyle(fontSize: 10, color: Colors.grey), overflow: TextOverflow.ellipsis)),
+                ],
+                if (isClosed) ...[
+                  const Spacer(),
+                  Text(resultText ?? '', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: resultColor)),
+                ] else ...[
+                  const Spacer(),
+                  Text('${t.lotSize} lot', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                ],
+                if (t.stopLoss != null) ...[
+                  const SizedBox(width: 4),
+                  Text('SL:${t.stopLoss}', style: const TextStyle(fontSize: 10, color: Colors.redAccent)),
+                ],
+                if (t.takeProfit != null) ...[
+                  const SizedBox(width: 2),
+                  Text('TP:${t.takeProfit}', style: const TextStyle(fontSize: 10, color: Colors.green)),
+                ],
               ],
             ),
-            if (t.notes != null && t.notes!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.note_alt_outlined, size: 13, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text('Lý do đóng: ${t.notes}',
-                          style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                    ),
-                  ],
-                ),
+            if (!isClosed && !isFilled)
+              const SizedBox(height: 4),
+            if (!isClosed && !isFilled)
+              Wrap(
+                spacing: 4,
+                children: [
+                  _MiniBtn(label: 'Khớp', icon: Icons.check, color: Colors.green, onTapped: () {
+                    t.checklistPassed = true; t.status = TradeStatus.filled; t.filledTime = DateTime.now(); t.updatedAt = DateTime.now();
+                    context.read<AppState>().updateTrade(t);
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lệnh ${t.pair} đã khớp')));
+                  }),
+                  _MiniBtn(label: 'Xóa', icon: Icons.close, color: Colors.red, onTapped: () {
+                    context.read<AppState>().deleteTrade(t.id);
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã xóa lệnh ${t.pair}')));
+                  }),
+                ],
+              ),
+            if (isFilled)
+              const SizedBox(height: 4),
+            if (isFilled)
+              _MiniBtn(label: 'Đóng', icon: Icons.flag, color: Colors.blue, onTapped: () => _showCloseDialog(context, t)),
+            if (isClosed)
+              const SizedBox(height: 4),
+            if (isClosed)
+              Wrap(
+                spacing: 4,
+                children: [
+                  _MiniBtn(label: 'Sửa', icon: Icons.edit, color: Colors.orange, onTapped: () => _showEditTradeDialog(context, t)),
+                  _MiniBtn(label: 'Xóa', icon: Icons.delete_outline, color: Colors.red, onTapped: () => _delete(context, t)),
+                ],
               ),
           ],
         ),
@@ -739,19 +623,18 @@ class _MiniBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: color.withOpacity(0.08),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(4),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(4),
         onTap: onTapped,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
-              Text(label,
-                  style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 2),
+              Text(label, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600)),
             ],
           ),
         ),

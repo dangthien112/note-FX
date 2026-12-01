@@ -136,14 +136,14 @@ class StatisticsScreen extends StatelessWidget {
     final nowText = theme.textTheme.bodySmall!.color!;
 
     return ListView(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(8),
       children: [
-        // ==== HẢI 1: TÀI KHOẢN — 2 Ô ĐẲNG BẰNG ===
+        // ==== TÀI KHOẢN — 2 Ô NHỎ ===
         Row(
           children: [
             Expanded(
               child: _InfoCard(
-                title: 'Tổng tài khoản',
+                title: 'Tài khoản',
                 value: '\$${equity.toStringAsFixed(0)}',
                 accent: equity >= capital ? Colors.green : Colors.red,
                 bg: cardBg,
@@ -152,37 +152,37 @@ class StatisticsScreen extends StatelessWidget {
                 onEdit: () => _showEditCapitalDialog(context, state),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: _InfoCard(
-                title: 'Tổng P&L',
-                value: '${fmtUsd(totalPnl)} (${fmtPct(totalPnlPct)})',
+                title: 'P&L',
+                value: fmtUsd(totalPnl),
                 accent: pnlColor(totalPnl),
                 bg: cardBg,
                 border: Color.fromARGB(30, 0, 0, 0),
                 text: nowText,
-                subtitle: 'Tuần ${fmtUsd(latestWeek?.value ?? 0)} • Tháng ${fmtUsd(latestMonth?.value ?? 0)}',
+                subtitle: '${fmtPct(totalPnlPct)} • T: ${fmtUsd(latestMonth?.value ?? 0)}',
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
 
-        // ==== HẢI 2: LỆNH — 2 Ô ĐẲNG BẰNG ===
+        // ==== LỆNH — 2 Ô NHỎ ===
         Row(
           children: [
             Expanded(
               child: _InfoCard(
-                title: 'Tổng lệnh',
+                title: 'Tổng',
                 value: '$total lệnh',
                 accent: Colors.blue,
                 bg: cardBg,
                 border: Color.fromARGB(30, 0, 0, 0),
                 text: nowText,
-                subtitle: 'Tuần $weekTrades • Tháng $monthTrades (BE: ${closedTrades.where((t) => t.winLoss == WinLoss.BE).length})',
+                subtitle: 'W:$wins L:$losses BE:${closedTrades.where((t) => t.winLoss == WinLoss.BE).length}',
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: _InfoCard(
                 title: 'Win Rate',
@@ -191,7 +191,6 @@ class StatisticsScreen extends StatelessWidget {
                 bg: cardBg,
                 border: Color.fromARGB(30, 0, 0, 0),
                 text: nowText,
-                subtitle: 'Win $wins • Loss $losses',
               ),
             ),
           ],
@@ -326,7 +325,7 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(8),
@@ -350,11 +349,11 @@ class _InfoCard extends StatelessWidget {
                 child: Text(
                     title,
                     style: const TextStyle(
-                        fontSize: 14, color: Colors.grey, height: 1.4)),
+                        fontSize: 12, color: Colors.grey, height: 1.2)),
               ),
               if (onEdit != null)
                 IconButton(
-                  icon: Icon(Icons.edit, size: 16, color: accent),
+                  icon: Icon(Icons.edit, size: 14, color: accent),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   onPressed: onEdit,
@@ -362,14 +361,14 @@ class _InfoCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(value,
               style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold, color: accent)),
+                  fontSize: 16, fontWeight: FontWeight.bold, color: accent)),
           if (subtitle != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 1),
             Text(subtitle!,
-                style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                style: const TextStyle(fontSize: 10, color: Colors.grey)),
           ],
         ],
       ),
@@ -390,7 +389,7 @@ class _GroupBarTile extends StatelessWidget {
     final barColor = winPct >= 50 ? Colors.green : Colors.orange;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -399,31 +398,26 @@ class _GroupBarTile extends StatelessWidget {
             children: [
               Text(stat.name,
                   style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 13)),
-              Text('$wl lệnh',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      fontWeight: FontWeight.w600, fontSize: 12)),
+              Text('$wl l',
+                  style: const TextStyle(fontSize: 10, color: Colors.grey)),
             ],
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           // Thanh thắng/thua
           ClipRRect(
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(2),
             child: LinearProgressIndicator(
               value: wl > 0 ? stat.wins / wl : 0,
-              minHeight: 6,
+              minHeight: 5,
               backgroundColor: Colors.red.withOpacity(0.25),
               valueColor: AlwaysStoppedAnimation(barColor.withOpacity(0.7)),
             ),
           ),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Win ${winPct.toStringAsFixed(0)}% • Loss ${lossPct.toStringAsFixed(0)}%',
-                  style: TextStyle(fontSize: 11, color: barColor)),
-              Text('${stat.wins}W / ${stat.losses}L / ${stat.total - stat.wins - stat.losses}BE (Tổng ${stat.total})',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
-            ],
+          const SizedBox(height: 1),
+          Text(
+            'W:${winPct.toStringAsFixed(0)}% L:${lossPct.toStringAsFixed(0)}% | ${stat.wins}W/${stat.losses}L/${stat.total - stat.wins - stat.losses}BE',
+            style: const TextStyle(fontSize: 9, color: Colors.grey),
           ),
         ],
       ),

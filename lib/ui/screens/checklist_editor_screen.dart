@@ -102,6 +102,7 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
     final weightCtrl = TextEditingController(text: '${node.weight}');
     bool isExclusive = node.exclusive;
     NodeType nodeType = node.type;
+    bool isVetoWarning = node.isVetoWarning;
 
     showDialog(
       context: context,
@@ -131,29 +132,6 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
                     keyboardType: TextInputType.number,
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<NodeType>(
-                    value: nodeType,
-                    decoration: const InputDecoration(
-                      labelText: 'Loại điều kiện',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                          value: NodeType.question, child: Text('Câu hỏi / Tiêu chí')),
-                      DropdownMenuItem(
-                          value: NodeType.option, child: Text('Option (Lựa chọn)')),
-                      DropdownMenuItem(
-                          value: NodeType.veto, child: Text('🔴 Điều kiện Hủy (VETO)')),
-                      DropdownMenuItem(
-                          value: NodeType.quantitative, child: Text('Định lượng')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setDialogState(() => nodeType = val);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
                   const Text('Chế độ lựa chọn:',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                   RadioListTile<bool>(
@@ -170,6 +148,13 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
                     groupValue: isExclusive,
                     onChanged: (val) => setDialogState(() => isExclusive = val!),
                   ),
+                  const Divider(height: 1, thickness: 1),
+                  SwitchListTile(
+                    title: const Text('🔴 Cảnh báo (Block lệnh khi chọn)'),
+                    subtitle: const Text('Nếu bật: bất kỳ option nào được chọn sẽ chặn không cho vào lệnh'),
+                    value: isVetoWarning,
+                    onChanged: (val) => setDialogState(() => isVetoWarning = val),
+                  ),
                 ],
               ),
             ),
@@ -184,6 +169,7 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
                     node.label = labelCtrl.text;
                     node.weight = double.tryParse(weightCtrl.text) ?? 0;
                     node.exclusive = isExclusive;
+                    node.isVetoWarning = isVetoWarning;
                   });
                   Navigator.pop(ctx);
                 },
@@ -287,7 +273,7 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
   }
 
   Widget _buildNodeCard(CheckNode node, int index) {
-    final isVeto = node.type == NodeType.veto;
+    final isVeto = node.isVetoWarning;
     return Card(
       key: ValueKey(node.id),
       margin: const EdgeInsets.only(bottom: 12),
@@ -321,7 +307,7 @@ class _ChecklistEditorScreenState extends State<ChecklistEditorScreen> {
         ),
         subtitle: Text(
           isVeto
-              ? 'Điều kiện VETO (Hủy entry khi thỏa mãn)'
+              ? '🔴 Cảnh báo - Block lệnh khi chọn'
               : 'Trọng số: ${node.weight.round()}% • ${node.options.length} lựa chọn',
           style: TextStyle(
             color: isVeto ? Colors.red.shade700 : Colors.grey.shade700,

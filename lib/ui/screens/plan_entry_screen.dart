@@ -4,7 +4,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import 'checklist_editor_screen.dart';
 
-/// Tab 1: Chạy checklist trước khi vào lệnh + form nhập lệnh.
+/// Tab 1: Chạy checklist trước khi vào lệnh.
 class PlanEntryScreen extends StatefulWidget {
   const PlanEntryScreen({super.key});
 
@@ -14,10 +14,11 @@ class PlanEntryScreen extends StatefulWidget {
 
 class _PlanEntryScreenState extends State<PlanEntryScreen> {
   double _progress = 0;
+  Checklist? _currentChecklist;
 
   void _updateProgress(Checklist checklist) {
     final validNodes = checklist.nodes
-        .where((n) => n.enabled && n.weight > 0 && n.type != NodeType.veto)
+        .where((n) => n.enabled && n.weight > 0 && !n.isVetoWarning)
         .toList();
 
     int doneCount = 0;
@@ -39,7 +40,7 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
 
   bool _hasVeto(Checklist checklist) {
     for (final node in checklist.nodes) {
-      if (node.type == NodeType.veto) {
+      if (node.isVetoWarning) {
         if (node.options.any((o) => o.selected)) return true;
       }
     }
@@ -47,29 +48,27 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
   }
 
   void _resetAllChecklist() {
-    final state = context.read<AppState>();
-    if (state.checklists.isNotEmpty) {
-      final checklist = state.checklists.first;
-      setState(() {
-        for (final node in checklist.nodes) {
-          for (final opt in node.options) {
-            opt.selected = false;
-          }
+    if (_currentChecklist == null) return;
+    final checklist = _currentChecklist!;
+    setState(() {
+      for (final node in checklist.nodes) {
+        for (final opt in node.options) {
+          opt.selected = false;
         }
-        _progress = 0;
-      });
-      state.updateChecklist(checklist);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã reset toàn bộ lựa chọn checklist!')),
-      );
-    }
+      }
+      _progress = 0;
+    });
+    context.read<AppState>().updateChecklist(checklist);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã reset toàn bộ lựa chọn checklist!')),
+    );
   }
 
   void _proceedToTrade(Checklist checklist) {
     if (_hasVeto(checklist)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('🔴 CHẠM VETO → HỦY ENTRY!'),
+          content: Text('🔴 Cảnh báo - Hủy entry!'),
           backgroundColor: Colors.red,
         ),
       );
@@ -79,18 +78,38 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
     if (_progress < 0.8) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Chưa đủ điều kiện (${(_progress * 100).round()}% / 80%)'),
+          content: Text('Chưa đủ điều kiện (${(_progress * 100).round()}% / 80%)'),
           backgroundColor: Colors.orange,
         ),
       );
       return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const TradeEntryScreen()),
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('✓ Đi đến tab để nhập lệnh (demo)'),
+      ),
     );
+  }
+
+  void _onOptionSelected(AppState state, String checklistId, String nodeId, String optionId, bool selected) {
+    final checklist = state.checklists.firstWhere((c) => c.id == checklistId);
+    final node = checklist.nodes.firstWhere((n) => n.id == nodeId);
+    
+    if (node.exclusive) {
+      for (final opt in node.options) {
+        opt.selected = (opt.id == optionId);
+      }
+    } else {
+      final opt = node.options.firstWhere((o) => o.id == optionId);
+      opt.selected = selected;
+    }
+    
+    setState(() {
+      _updateProgress(checklist);
+    });
+    
+    state.updateChecklist(checklist);
   }
 
   @override
@@ -105,12 +124,13 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
     }
 
     final checklist = checklists.first;
+    _currentChecklist = checklist;
     final threshold = 0.80;
     final vetoActive = _hasVeto(checklist);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Checklist: ${checklist.name}'),
+        title: const Text('Checklist'),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings, size: 20),
@@ -122,107 +142,145 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),
-            tooltip: 'Reset lựa chọn',
+            tooltip: 'Reset',
             onPressed: _resetAllChecklist,
           ),
         ],
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Progress bar nhỏ gọn ở trên cùng
+          LinearProgressIndicator(
+            value: _progress,
+            minHeight: 4,
+            backgroundColor: Colors.grey[200],
+            color: vetoActive ? Colors.red : (_progress >= threshold ? Colors.green : const Color(0xFF6366F1)),
+          ),
+          // Header với phần trăm + cảnh báo
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: vetoActive ? Colors.red[50] : Colors.grey[50],
+              border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                LinearProgressIndicator(
-                  value: _progress,
-                  minHeight: 8,
-                  backgroundColor: Colors.grey[300],
-                  color: _progress >= threshold
-                      ? Colors.green
-                      : const Color(0xFF6366F1),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('${(_progress * 100).round()}% điều kiện thỏa mãn'),
-                    Text('Yêu cầu: ${(threshold * 100).round()}%'),
-                  ],
+                Text(
+                  'Đã chọn: ${(_progress * 100).round()}%',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: vetoActive ? Colors.red[700] : const Color(0xFF6366F1),
+                    fontSize: 16,
+                  ),
                 ),
                 if (vetoActive)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Row(
-                      children: [
-                        Icon(Icons.block, color: Colors.red[400], size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          'CÓ VETO - Đã chọn điều kiện hủy entry',
-                          style: TextStyle(color: Colors.red[600]),
-                        ),
-                      ],
-                    ),
+                  Chip(
+                    label: Text('🔴 CHẶN LỆNH', style: TextStyle(fontSize: 10, color: Colors.red.shade900)),
+                    backgroundColor: Colors.red[100],
+                    labelStyle: TextStyle(color: Colors.red.shade900),
+                  )
+                else if (_progress >= threshold)
+                  Chip(
+                    label: Text('✓ ĐỦ ĐIỀU KIỆN', style: TextStyle(fontSize: 10, color: Colors.green.shade900)),
+                    backgroundColor: Colors.green[100],
+                    labelStyle: TextStyle(color: Colors.green.shade900),
                   ),
               ],
             ),
           ),
+          // Danh sách điều kiện dạng chip gọn gàng
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.all(8),
-              itemCount: checklist.nodes.length,
-              itemBuilder: (context, index) {
-                final node = checklist.nodes[index];
-                if (!node.enabled) return const SizedBox.shrink();
-
-                final isVeto = node.type == NodeType.veto;
-
-                return Card(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  elevation: isVeto ? 3 : 1,
-                  color: isVeto ? Colors.red[50] : null,
-                  child: ExpansionTile(
-                    leading: Icon(
-                      isVeto ? Icons.block : Icons.check_circle_outline,
-                      color: isVeto ? Colors.red : const Color(0xFF6366F1),
-                    ),
-                    title: Text(node.label),
-                    subtitle: node.weight > 0
-                        ? Text('${node.weight.round()}% trọng số')
-                        : null,
-                    children: node.options.map((opt) {
-                      if (node.exclusive) {
-                        final selectedOpt = node.options
-                            .where((o) => o.selected)
-                            .map((o) => o.id)
-                            .toList();
-                        return RadioListTile<String>(
-                          value: opt.id,
-                          groupValue:
-                              selectedOpt.length == 1 ? selectedOpt.first : null,
-                          title: Text(opt.label),
-                          onChanged: (_) {
-                            setState(() {
-                              for (final o in node.options) {
-                                o.selected = (o.id == opt.id);
-                              }
-                              _updateProgress(checklist);
-                            });
-                          },
-                        );
-                      }
-                      return CheckboxListTile(
-                        value: opt.selected,
-                        title: Text(opt.label),
-                        onChanged: (v) {
-                          setState(() {
-                            opt.selected = v ?? false;
-                            _updateProgress(checklist);
-                          });
-                        },
-                      );
-                    }).toList(),
+              padding: const EdgeInsets.all(12),
+              itemCount: checklist.nodes.where((n) => n.enabled).length,
+              itemBuilder: (context, idx) {
+                final enabledNodes = checklist.nodes.where((n) => n.enabled).toList();
+                final node = enabledNodes[idx];
+                final isVeto = node.isVetoWarning;
+                
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: isVeto ? Colors.red[50] : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: isVeto ? Colors.red[300]! : Colors.grey[200]!),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header của node
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: isVeto ? Colors.red[100] : const Color(0xFF6366F1).withOpacity(0.1),
+                              child: Icon(
+                                isVeto ? Icons.warning : Icons.fact_check,
+                                size: 14,
+                                color: isVeto ? Colors.red[700] : const Color(0xFF6366F1),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    node.label,
+                                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                                  ),
+                                  Text(
+                                    isVeto ? '⚠️ Cảnh báo' : '${node.weight.round()}%',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isVeto ? Colors.red[600] : Colors.grey[600],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isVeto)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.red[100],
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  'BLOCK',
+                                  style: TextStyle(color: Colors.red[700], fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      // Options dạng chip
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: node.options.map((opt) {
+                            return ChoiceChip(
+                              label: Text(opt.label, style: TextStyle(fontSize: 12)),
+                              selected: opt.selected,
+                              selectedColor: isVeto ? Colors.red[100] : const Color(0xFF6366F1),
+                              labelStyle: TextStyle(
+                                color: opt.selected ? (isVeto ? Colors.red[900] : Colors.white) : Colors.grey[700],
+                                fontWeight: opt.selected ? FontWeight.bold : FontWeight.normal,
+                              ),
+                              onSelected: (selected) {
+                                _onOptionSelected(state, checklist.id, node.id, opt.id, selected);
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -230,436 +288,16 @@ class _PlanEntryScreenState extends State<PlanEntryScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _progress >= threshold && !vetoActive
-            ? () => _proceedToTrade(checklist)
-            : null,
-        label: const Text('VÀO LỆNH'),
-        icon: const Icon(Icons.play_circle),
-      ),
-    );
-  }
-}
-
-/// Form nhập lệnh (chỉ mở được sau khi checklist đạt chuẩn).
-class TradeEntryScreen extends StatefulWidget {
-  const TradeEntryScreen({super.key});
-
-  @override
-  State<TradeEntryScreen> createState() => _TradeEntryScreenState();
-}
-
-class _TradeEntryScreenState extends State<TradeEntryScreen> {
-  final _formKey = GlobalKey<FormState>();
-  String _pair = 'EURUSD';
-  String _plan = '';
-  String _direction = 'LONG';
-  final _entryPriceCtrl = TextEditingController();
-  final _lotCtrl = TextEditingController(text: '0.01');
-  final _slCtrl = TextEditingController();
-  final _tpCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-
-  double get _pipDistance {
-    final entry = double.tryParse(_entryPriceCtrl.text) ?? 0;
-    final sl = double.tryParse(_slCtrl.text) ?? 0;
-    if (entry == 0 || sl == 0) return 0;
-    double diff = (_direction == 'LONG') ? (entry - sl) : (sl - entry);
-    if (diff < 0) diff = -diff;
-    double pipSize = 0.0001;
-    if (entry > 100) {
-      pipSize = 0.1;
-    } else if (entry > 10) {
-      pipSize = 0.01;
-    }
-    return diff / pipSize;
-  }
-
-  double _getCalculatedRiskPips() {
-    final lot = double.tryParse(_lotCtrl.text) ?? 0.01;
-    final pips = _pipDistance;
-    return pips * lot * 10;
-  }
-
-  void _managePlans() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final state = dialogCtx.watch<AppState>();
-          final plans = state.settings.plans;
-
-          return AlertDialog(
-            title: const Text('Quản lý Plan vào lệnh'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: ctrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên plan mới',
-                            hintText: 'VD: SMC 4H',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle, color: Color(0xFF6366F1)),
-                        onPressed: () {
-                          final name = ctrl.text.trim();
-                          if (name.isNotEmpty) {
-                            final newPlans = List<String>.from(state.settings.plans);
-                            if (!newPlans.contains(name)) {
-                              newPlans.add(name);
-                              state.saveSettings(state.settings.copyWith(plans: newPlans));
-                              setState(() => _plan = name);
-                              ctrl.clear();
-                            }
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(),
-                  if (plans.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: Text('Chưa có plan nào.'),
-                    )
-                  else
-                    SizedBox(
-                      height: 200,
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: plans.length,
-                        itemBuilder: (context, index) {
-                          final p = plans[index];
-                          return ListTile(
-                            dense: true,
-                            title: Text(p),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              onPressed: () {
-                                final newPlans = List<String>.from(state.settings.plans)..remove(p);
-                                state.saveSettings(state.settings.copyWith(plans: newPlans));
-                                if (_plan == p) {
-                                  setState(() => _plan = '');
-                                }
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Đóng'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  void _managePairs() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final state = dialogCtx.watch<AppState>();
-          final pairs = state.settings.forexPairs;
-
-          return AlertDialog(
-            title: const Text('Quản lý Cặp tiền'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: ctrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Cặp tiền mới',
-                            hintText: 'VD: XAUUSD',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle, color: Color(0xFF6366F1)),
-                        onPressed: () {
-                          final name = ctrl.text.trim().toUpperCase();
-                          if (name.isNotEmpty) {
-                            final newPairs = List<String>.from(state.settings.forexPairs);
-                            if (!newPairs.contains(name)) {
-                              newPairs.add(name);
-                              state.saveSettings(state.settings.copyWith(forexPairs: newPairs));
-                              setState(() => _pair = name);
-                              ctrl.clear();
-                            }
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(),
-                  if (pairs.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: Text('Chưa có cặp tiền nào.'),
-                    )
-                  else
-                    SizedBox(
-                      height: 200,
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: pairs.length,
-                        itemBuilder: (context, index) {
-                          final p = pairs[index];
-                          return ListTile(
-                            dense: true,
-                            title: Text(p),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              onPressed: () {
-                                final newPairs = List<String>.from(state.settings.forexPairs)..remove(p);
-                                state.saveSettings(state.settings.copyWith(forexPairs: newPairs));
-                                if (_pair == p) {
-                                  setState(() => _pair = newPairs.isNotEmpty ? newPairs.first : 'EURUSD');
-                                }
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Đóng'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  void _saveTrade() {
-    final state = context.read<AppState>();
-    final setup = state.setups.isNotEmpty ? state.setups.first : null;
-    if (setup == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chưa có setup nào để gán lệnh!')),
-      );
-      return;
-    }
-
-    final checklist = state.checklists.isNotEmpty ? state.checklists.first : null;
-
-    final trade = Trade(
-      id: state.newTradeId(),
-      setupId: setup.id,
-      checklistId: checklist?.id,
-      plan: _plan,
-      entryTime: DateTime.now(),
-      pair: _pair,
-      direction: _direction,
-      lotSize: double.tryParse(_lotCtrl.text) ?? 0.01,
-      entryPrice: double.tryParse(_entryPriceCtrl.text) ?? 0,
-      stopLoss: double.tryParse(_slCtrl.text),
-      takeProfit: double.tryParse(_tpCtrl.text),
-      checklistPassed: true,
-      checklistProgress: 0.85,
-      vetoTriggered: false,
-      notes: _notesCtrl.text,
-      status: TradeStatus.pending, // Lệnh mới tạo → CHỜ KHỚP
-    );
-
-    state.addTrade(trade);
-
-    // Reset checklist cho lệnh tiếp theo
-    for (final c in state.checklists) {
-      for (final n in c.nodes) {
-        for (final o in n.options) {
-          o.selected = false;
-        }
-      }
-      state.updateChecklist(c);
-    }
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Đã lưu lệnh (chờ khớp)')),
-      );
-      Navigator.pop(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Nhập thông tin Lệnh')),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            children: [
-              // ==== PLAN (danh sách có thể thêm mới) ====
-              DropdownButtonFormField<String>(
-                value: state.settings.plans.contains(_plan) && _plan.isNotEmpty ? _plan : null,
-                decoration: const InputDecoration(
-                  labelText: 'Plan vào lệnh',
-                  border: OutlineInputBorder(),
-                ),
-                items: state.settings.plans.toSet()
-                    .map((p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(p,
-                              overflow: TextOverflow.ellipsis, maxLines: 1),
-                        ))
-                    .toList(),
-                onChanged: (v) => setState(() => _plan = v ?? ''),
-                onSaved: (v) => setState(() => _plan = v ?? ''),
-                dropdownColor: Colors.white,
-                hint: const Text('Chọn plan...'),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: _managePlans,
-                    child: const Text('⚙️ Quản lý Plan'),
-                  ),
-                  TextButton(
-                    onPressed: _managePairs,
-                    child: const Text('⚙️ Quản lý Cặp tiền'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // ==== CẶP TIỀN (danh sách có thể thêm mới) ====
-              DropdownButtonFormField<String>(
-                value: state.settings.forexPairs.contains(_pair) ? _pair : null,
-                decoration: const InputDecoration(
-                  labelText: 'Cặp tiền',
-                  border: OutlineInputBorder(),
-                ),
-                items: state.settings.forexPairs.toSet()
-                    .map((p) =>
-                        DropdownMenuItem(value: p, child: Text(p)))
-                    .toList(),
-                onChanged: (v) => setState(() => _pair = v ?? 'EURUSD'),
-                onSaved: (v) => setState(() => _pair = v ?? 'EURUSD'),
-                dropdownColor: Colors.white,
-                hint: const Text('Chọn cặp tiền...'),
-              ),
-              // ==== HƯỚNG ====
-              DropdownButtonFormField<String>(
-                value: _direction,
-                items: const [
-                  DropdownMenuItem(value: 'LONG', child: Text('LONG')),
-                  DropdownMenuItem(value: 'SHORT', child: Text('SHORT')),
-                ],
-                onChanged: (v) => setState(() => _direction = v ?? 'LONG'),
-                decoration: const InputDecoration(
-                  labelText: 'Hướng',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ==== GIÁ VÀO LỆNH ====
-              TextFormField(
-                controller: _entryPriceCtrl,
-                decoration: const InputDecoration(labelText: 'Giá vào lệnh'),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-              ),
-              const SizedBox(height: 16),
-
-              // ==== LOT & SL ====
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _lotCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Lot size'),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _slCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Stop Loss (giá)'),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                  'Ước tính Rủi ro: ${_getCalculatedRiskPips().toStringAsFixed(1)} USD '
-                  '(${_getCalculatedRiskPips() > 0 ? _pipDistance.toStringAsFixed(1) : '0'} pip)'),
-              const SizedBox(height: 16),
-
-              // ==== TP ====
-              TextFormField(
-                controller: _tpCtrl,
-                decoration: const InputDecoration(labelText: 'Take Profit'),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-              ),
-              const SizedBox(height: 16),
-
-              // ==== GHICHU ====
-              TextFormField(
-                controller: _notesCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'Ghi chú tín hiệu'),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 24),
-
-              ElevatedButton.icon(
-                onPressed: _saveTrade,
-                icon: const Icon(Icons.save),
-                label: const Text('Lưu lệnh (chờ khớp)'),
-              ),
-            ],
-          ),
+      // FAB to vào lệnh
+      floatingActionButton: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        child: FloatingActionButton.extended(
+          onPressed: _progress >= threshold && !vetoActive
+              ? () => _proceedToTrade(checklist)
+              : null,
+          label: Text(vetoActive ? 'HỦY ENTRY' : 'VÀO LỆNH', style: const TextStyle(fontSize: 16)),
+          icon: Icon(vetoActive ? Icons.block : Icons.play_arrow),
+          backgroundColor: vetoActive ? Colors.red : const Color(0xFF6366F1),
         ),
       ),
     );

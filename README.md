@@ -1,16 +1,54 @@
-# note_fx
+# NoteFX - Forex Trading Journal
 
-A new Flutter project.
+A cross-platform Flutter app for logging forex trades with a flexible checklist system, LAN sync between PC and mobile, and QR-based data exchange.
+
+## Features
+
+- **Trading Journal**: Log entries with pair, direction (LONG/SHORT), lot size, SL/TP levels
+- **Customizable Checklist**: Configure entry conditions with weighted scoring and veto warnings
+- **LAN Sync**: Sync data between PC (desktop) and mobile devices via QR code scanner
+- **Statistics**: Track win rate, P&L by plan and currency pair
+- **Export**: Export trade history to Excel
+
+## Platforms
+
+- Linux Desktop ✅
+- Android ✅
+- iOS ⬜ (requires Mac build environment)
+- Windows ✅
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+### Prerequisites
 
-A few resources to get you started if this is your first Flutter project:
+- Flutter SDK >= 3.0.0
+- Dart SDK >= 3.0.0 < 4.0.0
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+### Installation
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter pub get
+flutter run
+```
+
+### Build APK
+
+```bash
+flutter build apk --release
+```
+
+### Build iOS IPA (macOS only)
+
+```bash
+flutter build ios --release
+```
+
+## Sync Setup
+
+1. Start the PC server from the app's Settings
+2. On mobile, scan the QR code displayed on PC
+3. Data syncs automatically via local network
+
+## License
+
+MIT

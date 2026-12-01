@@ -1,0 +1,114 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-ios:
+    name: Build iOS Archive
+    runs-on: macos-14
+    timeout-minutes: 30
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.3'
+          channel: stable
+          
+      - name: Verify Flutter installation
+        run: flutter doctor -v
+        
+      - name: Ensure iOS platform is enabled
+        run: flutter config --enable-ios
+        
+      - name: Get Flutter dependencies
+        run: flutter pub get
+        
+      - name: Install iOS dependencies
+        run: |
+          cd ios
+          pod install --repo-update
+          
+      - name: Get project directory
+        id: project_dir
+        run: |
+          PROJECT_DIR=$(pwd)
+          echo "project_dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
+          
+      - name: Build iOS IPA (unzipped .app)
+        run: |
+          flutter build ios --release --no-codesign --dart-define=FLUTTER_WEB_AUTO_RELOAD=0
+          
+      - name: Find built app
+        run: |
+          echo "Checking build outputs..."
+          ls -la build/ios/iphoneos/ 2>/dev/null || echo "Build directory not found"
+          find build/ios -name "*.app" -type d 2>/dev/null | head -5
+          
+      - name: Create IPA package
+        run: |
+          # Create output directory
+          mkdir -p /tmp/ios_output
+          
+          # Find the .app directory and create IPA
+          APP_PATH=$(find build/ios/iphoneos -name "*.app" -type d | head -1)
+          
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Could not find .app directory in build output"
+            exit 1
+          fi
+          
+          cd $(dirname "$APP_PATH")
+          APP_NAME=$(basename "$APP_PATH" .app)
+          
+          # Create Payload directory for IPA
+          rm -rf Payload
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          
+          # Package as IPA
+          zip -r -y -9 "$APP_NAME.ipa" Payload
+          
+          cp "$APP_NAME.ipa" /tmp/ios_output/
+          
+          echo "IPA created at: /tmp/ios_output/$APP_NAME.ipa"
+          ls -la /tmp/ios_output/
+          
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: notefx-ios-unsigned
+          path: /tmp/ios_output/*.ipa
+          if-no-files-found: error
+          
+  # Alternative job for XcodeCloud-based builds
+  xcode-cloud:
+    name: Xcode Cloud Build
+    needs: build-ios
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    
+    steps:
+      - name: Comment artifact link
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const artifacts = context.payload.repository?.name || 'notefx';
+            core.setOutput('message', 'iOS build artifacts available');
+      - name: Summary
+        if: always()
+        run: |
+          echo "## iOS Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "Build completed at: $(date)" >> $GITHUB_STEP_SUMMARY
+          echo "Artifact: notefx-ios-unsigned" >> $GITHUB_STEP_SUMMARY

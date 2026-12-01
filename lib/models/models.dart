@@ -94,6 +94,9 @@ class CheckNode {
   /// false: được chọn NHIỀU lựa chọn cùng lúc (checkbox - VD: FVG + vùng giá tốt/xấu).
   bool exclusive;
 
+  /// Cảnh báo: nếu tick vào → chặn lệnh.
+  bool isVetoWarning;
+
   CheckNode({
     required this.id,
     required this.label,
@@ -107,6 +110,7 @@ class CheckNode {
     this.quantitativeConfig,
     this.vetoMessage,
     this.exclusive = false,
+    this.isVetoWarning = false,
   }) : options = options ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -122,6 +126,7 @@ class CheckNode {
         'quantitativeConfig': quantitativeConfig?.toJson(),
         'vetoMessage': vetoMessage,
         'exclusive': exclusive,
+        'isVetoWarning': isVetoWarning,
       };
 
   factory CheckNode.fromJson(Map<String, dynamic> json) => CheckNode(
@@ -143,6 +148,7 @@ class CheckNode {
             : null,
         vetoMessage: json['vetoMessage'] as String?,
         exclusive: json['exclusive'] == true,
+        isVetoWarning: json['isVetoWarning'] == true,
       );
 
   CheckNode copyWith({
@@ -155,6 +161,7 @@ class CheckNode {
     QuantitativeConfig? quantitativeConfig,
     String? vetoMessage,
     bool? exclusive,
+    bool? isVetoWarning,
   }) =>
       CheckNode(
         id: id,
@@ -169,6 +176,7 @@ class CheckNode {
         quantitativeConfig: quantitativeConfig ?? this.quantitativeConfig,
         vetoMessage: vetoMessage ?? this.vetoMessage,
         exclusive: exclusive ?? this.exclusive,
+        isVetoWarning: isVetoWarning ?? this.isVetoWarning,
       );
 }
 
